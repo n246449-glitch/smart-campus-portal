@@ -126,6 +126,7 @@ services:
       - "127.0.0.1:443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/security_headers.conf:/etc/nginx/security_headers.conf:ro
       - ./nginx/campus_routes.conf:/etc/nginx/campus_routes.conf:ro
       - ./certs:/etc/nginx/local-certs:ro
       - nginx_certs:/var/lib/nginx/certs
