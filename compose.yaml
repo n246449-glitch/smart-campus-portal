@@ -1,69 +1,152 @@
 services:
   postgres_primary:
-    image: postgres:17-alpine
+    image: postgres:17
+    container_name: project-postgres_primary-1
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/campus-pg-hba.conf", "-c", "wal_keep_size=128MB"]
     environment:
-      POSTGRES_DB: projectdb
-      POSTGRES_USER: appuser
-      POSTGRES_PASSWORD: apppass
-    command: ["postgres", "-c", "wal_level=replica", "-c", "max_wal_senders=10", "-c", "wal_keep_size=128MB"]
+      POSTGRES_DB: ${POSTGRES_DB:-campus_db}
+      POSTGRES_USER: ${POSTGRES_USER:-campus_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the local PostgreSQL password in .env}
     volumes:
       - primary_data:/var/lib/postgresql/data
-      - ./primary-init:/docker-entrypoint-initdb.d:ro
+      - ./postgres/primary-pg-hba.conf:/etc/postgresql/campus-pg-hba.conf:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U appuser -d projectdb"]
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+          -tAc 'SELECT NOT pg_is_in_recovery()' | grep -qx t
       interval: 5s
-      timeout: 3s
+      timeout: 5s
       retries: 10
+    restart: unless-stopped
+
+  postgres_schema:
+    image: postgres:17
+    entrypoint: ["psql"]
+    command: ["-v", "ON_ERROR_STOP=1", "-f", "/schema.sql", "-f", "/project-profile.sql"]
+    environment:
+      PGHOST: postgres_primary
+      PGDATABASE: ${POSTGRES_DB:-campus_db}
+      PGUSER: ${POSTGRES_USER:-campus_user}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set the local PostgreSQL password in .env}
+      PGCONNECT_TIMEOUT: "5"
+    volumes:
+      - ./postgres/schema.sql:/schema.sql:ro
+      - ./postgres/project-profile.sql:/project-profile.sql:ro
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
 
   postgres_standby:
-    image: postgres:17-alpine
-    depends_on:
-      postgres_primary:
-        condition: service_healthy
+    image: postgres:17
+    container_name: project-postgres_standby-1
+    entrypoint: ["sh", "/standby.sh"]
     environment:
-      PGDATA: /var/lib/postgresql/data
-      POSTGRES_USER: appuser
-      POSTGRES_DB: projectdb
+      POSTGRES_DB: ${POSTGRES_DB:-campus_db}
+      POSTGRES_USER: ${POSTGRES_USER:-campus_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the local PostgreSQL password in .env}
+      PGDATA: /var/lib/postgresql/data/replica
+      PGPASSFILE: /var/lib/postgresql/.pgpass
     volumes:
-      - standby_data:/var/lib/postgresql/data
-      - ./standby/setup-standby.sh:/setup-standby.sh:ro
-    entrypoint: ["sh", "/setup-standby.sh"]
+      - replica_data:/var/lib/postgresql/data
+      - ./postgres/standby.sh:/standby.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U appuser -d projectdb"]
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+          -tAc "SELECT pg_is_in_recovery() AND EXISTS (SELECT 1 FROM pg_stat_wal_receiver WHERE status = 'streaming')"
+          | grep -qx t
       interval: 5s
-      timeout: 3s
-      retries: 15
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    depends_on:
+      postgres_schema:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
-  # Негізгі сайт (Порт 8082)
   web:
-    build: ./app
-    ports:
-      - "127.0.0.1:8082:5000"
-    environment:
-      WRITE_DB_URL: postgresql://appuser:apppass@postgres_primary:5432/projectdb
-      READ_DB_URL: postgresql://appuser:apppass@postgres_standby:5432/projectdb
-      SECRET_KEY: smart-campus-prod-secret-2026
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: project-web-1
+    environment: &web_environment
+      SECRET_KEY: ${SECRET_KEY:?Run scripts/initialize-labs.ps1 to create .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run scripts/initialize-labs.ps1 to create .env}
+      SESSION_COOKIE_SECURE: "1"
+      GITHUB_REPO_URL: ${GITHUB_REPO_URL:-https://github.com/n246449-glitch/smart-campus-portal}
+      POSTGRES_DB: ${POSTGRES_DB:-campus_db}
+      POSTGRES_USER: ${POSTGRES_USER:-campus_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the local PostgreSQL password in .env}
+      PRIMARY_DB_HOST: postgres_primary
+      STANDBY_DB_HOST: postgres_standby
+    expose:
+      - "5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; r = urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3); assert r.status == 200"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     depends_on:
       postgres_primary:
         condition: service_healthy
       postgres_standby:
         condition: service_healthy
+    restart: unless-stopped
 
-  # Резервтік сайт (Порт 8083)
-  web_backup:
-    build: ./app_backup
-    ports:
-      - "127.0.0.1:8083:5000"
-    environment:
-      WRITE_DB_URL: postgresql://appuser:apppass@postgres_primary:5432/projectdb
-      READ_DB_URL: postgresql://appuser:apppass@postgres_standby:5432/projectdb
-      SECRET_KEY: smart-campus-backup-secret-2026
+  web_replica:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: project-web_replica-1
+    environment: *web_environment
+    expose:
+      - "5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; r = urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3); assert r.status == 200"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     depends_on:
       postgres_primary:
         condition: service_healthy
       postgres_standby:
         condition: service_healthy
+    restart: unless-stopped
+
+  nginx:
+    build: ./nginx
+    container_name: project-nginx-1
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/campus_routes.conf:/etc/nginx/campus_routes.conf:ro
+      - ./certs:/etc/nginx/local-certs:ro
+      - nginx_certs:/var/lib/nginx/certs
+      - ./static:/app/static:ro
+    depends_on:
+      web:
+        condition: service_healthy
+      web_replica:
+        condition: service_healthy
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["public"]
+    command: ["tunnel", "--url", "http://nginx:8080"]
+    depends_on:
+      nginx:
+        condition: service_started
+    restart: "no"
 
 volumes:
   primary_data:
-  standby_data:
+  replica_data:
+  nginx_certs:

@@ -1,0 +1,15 @@
+.env
+.env.*
+certs/
+*.key
+*.pem
+*.pfx
+*.p12
+*.dump
+*.backup
+*.sql.gz
+dump*.sql
+backup*.sql
+__pycache__/
+*.py[cod]
+.venv/

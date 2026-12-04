@@ -1,0 +1,18 @@
+<section class="card">
+    <h1>Жоба паспорты</h1>
+    <p>Smart Campus пилотының мақсаттарын, нарық деректерін және келесі қадамдарын осы жерден жаңартыңыз.</p>
+    <form method="post" class="project-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div>
+            <label for="project_name">Жобаның атауы және ұраны</label>
+            <input id="project_name" name="project_name" maxlength="160" required value="{{ profile.project_name | default('') }}">
+        </div>
+        {% for field, label, rows in fields %}
+        <div>
+            <label for="{{ field }}">{{ label }}</label>
+            <textarea id="{{ field }}" name="{{ field }}" rows="{{ rows }}" maxlength="8000" required>{{ profile[field] | default('') }}</textarea>
+        </div>
+        {% endfor %}
+        <button class="btn" type="submit">Паспортты сақтау</button>
+    </form>
+</section>
