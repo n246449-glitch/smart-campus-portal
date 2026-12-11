@@ -76,7 +76,7 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Run scripts/initialize-labs.ps1 to create .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run scripts/initialize-labs.ps1 to create .env}
       SESSION_COOKIE_SECURE: "1"
-      GITHUB_REPO_URL: ${GITHUB_REPO_URL:-https://github.com/n246449-glitch/smart-campus-portal}
+      GITHUB_REPO_URL: ${GITHUB_REPO_URL:-https://github.com/n246449-glitch/smart-campus-portal/tree/feature/mvp-launch}
       POSTGRES_DB: ${POSTGRES_DB:-campus_db}
       POSTGRES_USER: ${POSTGRES_USER:-campus_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the local PostgreSQL password in .env}
