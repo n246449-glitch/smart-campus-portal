@@ -186,6 +186,9 @@ body > header :focus-visible { outline-color: white; }
 .login-card { max-width: 450px; }
 .narrow-card { max-width: 600px; }
 .form-title { margin-bottom: 20px; }
+.registration-notice { margin: 0 0 12px; font-size: .9rem; }
+.registration-opt-in { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 15px; }
+.registration-opt-in input { width: auto; flex-shrink: 0; margin: .25em 0 0; }
 .survey-title, .product-description { margin-bottom: 15px; }
 .section-form, .profile-name { margin-top: 15px; }
 .muted, .product-summary, .office-coordinates { color: var(--muted); }

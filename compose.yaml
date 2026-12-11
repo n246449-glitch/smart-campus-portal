@@ -93,6 +93,8 @@ services:
     depends_on:
       postgres_primary:
         condition: service_healthy
+      postgres_schema:
+        condition: service_completed_successfully
       postgres_standby:
         condition: service_healthy
     restart: unless-stopped
@@ -114,6 +116,8 @@ services:
     depends_on:
       postgres_primary:
         condition: service_healthy
+      postgres_schema:
+        condition: service_completed_successfully
       postgres_standby:
         condition: service_healthy
     restart: unless-stopped

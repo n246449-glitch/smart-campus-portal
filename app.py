@@ -161,7 +161,7 @@ BASE_HTML = """
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{{ title }} — Smart Campus</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=2) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=3) }}">
 <script src="{{ url_for('static', filename='site.js') }}" defer></script>
 </head>
 <body>
@@ -302,11 +302,13 @@ def index():
 # 2. ТІРКЕЛУ, КІРУ, ШЫҒУ (/register, /login, /logout)
 @app.route("/register", methods=["GET", "POST"])
 def register():
+    lab_target_audience = False
     if request.method == "POST":
         full_name = request.form.get("full_name", "").strip()
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
         confirm = request.form.get("confirm_password", "")
+        lab_target_audience = request.form.get("lab_target_audience") == "yes"
 
         if not full_name or not email or not password:
             flash("Барлық міндетті өрістерді толтырыңыз!", "error")
@@ -317,15 +319,12 @@ def register():
         else:
             pw_hash = generate_password_hash(password)
             try:
-                conn = get_write_conn()
-                cur = conn.cursor()
-                cur.execute(
-                    "INSERT INTO users (email, password_hash, full_name, role) VALUES (%s, %s, %s, 'user')",
-                    (email, pw_hash, full_name)
-                )
-                conn.commit()
-                cur.close()
-                conn.close()
+                with closing(get_write_conn()) as conn, conn, conn.cursor() as cur:
+                    cur.execute("""
+                        INSERT INTO users (email, password_hash, full_name, role,
+                                           registered_via_site, lab_target_audience)
+                        VALUES (%s, %s, %s, 'user', true, %s)
+                    """, (email, pw_hash, full_name, lab_target_audience))
                 flash("Тіркелу сәтті аяқталды! Енді жүйеге кіріңіз.", "success")
                 return redirect(url_for("login"))
             except psycopg2.IntegrityError:
@@ -347,11 +346,20 @@ def register():
             <input id="password" name="password" type="password" required>
             <label for="confirm_password">Парольді растау *</label>
             <input id="confirm_password" name="confirm_password" type="password" required>
+            <p class="registration-notice muted" id="registration-notice">
+                Аты-жөніңіз бен email мекенжайыңыз аккаунт ашу және жүйеге кіру үшін қолданылады.
+                Пароль хэш түрінде сақталады. Пилотқа қатысу ерікті, есепте тек жиынтық сан көрсетіледі.
+            </p>
+            <label class="registration-opt-in">
+                <input type="checkbox" name="lab_target_audience" value="yes"
+                       aria-describedby="registration-notice" {% if lab_target_audience %}checked{% endif %}>
+                Мен ЕҰУ-дың бірінші курс студентімін және тіркелуімді пилот нәтижесіне қосуға келісемін.
+            </label>
             <button type="submit" class="btn btn-block">Тіркелу</button>
         </form>
     </div>
     """
-    return render_page("Тіркелу", content)
+    return render_page("Тіркелу", content, lab_target_audience=lab_target_audience)
 
 
 @app.route("/login", methods=["GET", "POST"])
