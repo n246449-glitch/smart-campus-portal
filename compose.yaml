@@ -145,7 +145,7 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     profiles: ["public"]
-    command: ["tunnel", "--url", "http://nginx:8080"]
+    command: ["tunnel", "--protocol", "http2", "--url", "http://nginx:8080"]
     depends_on:
       nginx:
         condition: service_started
